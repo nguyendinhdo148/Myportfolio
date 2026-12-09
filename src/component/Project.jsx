@@ -59,8 +59,9 @@ export const Project = () => {
     const draw = () => {
       const w = stage.clientWidth;
       const h = stage.clientHeight;
+      const mobile = w <= 760;
       const fit = Math.max(w / 1440, 0.5);
-      const lensW = Math.min(w * (w <= 760 ? 0.66 : 0.38), 600, (h - 40) * 1.5);
+      const lensW = Math.min(w * (mobile ? 0.84 : 0.38), 600, (h - 40) * 1.5);
       const lensH = lensW / 1.5;
       lens.style.width = `${lensW}px`;
       lens.style.height = `${lensH}px`;
@@ -69,7 +70,7 @@ export const Project = () => {
       const radius = 650 * fit;
       const perspective = 900 * fit;
       const recess = 260 * fit;
-      const baseScale = 0.84 * Math.min(1.3, fit);
+      const baseScale = mobile ? 0.66 : 0.84 * Math.min(1.3, fit);
       stage.style.perspective = `${perspective}px`;
 
       cardRefs.current.forEach((card, i) => {

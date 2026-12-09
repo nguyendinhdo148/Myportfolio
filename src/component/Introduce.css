@@ -1,0 +1,209 @@
+/* Hiệu ứng cho ảnh đại diện ở phần giới thiệu */
+@property --avt-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+/* ---------- Nghiêng 3D theo chuột (--rx/--ry/--px/--py/--mx/--my set từ JS) ---------- */
+.avt-tilt {
+  perspective: 1100px;
+}
+.avt-stack {
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.avt-tilt.is-tracking .avt-stack {
+  transition-duration: 0.25s;
+}
+
+/* Bay lơ lửng rất chậm */
+.avt-float {
+  animation: avt-float 8s ease-in-out infinite;
+}
+@keyframes avt-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -12px; }
+}
+
+/* ---------- Viền ánh kim ---------- */
+.avt-ring {
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+/* Viền dày phía sau: luồng sáng chạy vòng */
+.avt-ring-back {
+  padding: 2px;
+  background: conic-gradient(
+    from var(--avt-angle),
+    hsl(var(--primary) / 0.3) 0deg,
+    hsl(var(--primary)) 45deg,
+    #fff3d6 62deg,
+    hsl(var(--primary)) 80deg,
+    hsl(var(--primary) / 0.3) 150deg,
+    hsl(var(--primary) / 0.3) 360deg
+  );
+  animation: avt-spin 7s linear infinite, avt-ring-in 1.2s ease-out 1s both;
+  transform: translateZ(-40px);
+}
+/* Viền mảnh phía trước: xoay ngược chiều, rất tinh */
+.avt-ring-front {
+  padding: 1px;
+  background: conic-gradient(
+    from calc(var(--avt-angle) * -1),
+    transparent 0deg,
+    hsl(var(--primary) / 0.9) 30deg,
+    transparent 70deg,
+    transparent 180deg,
+    hsl(var(--primary) / 0.5) 210deg,
+    transparent 250deg
+  );
+  animation: avt-spin 11s linear infinite, avt-ring-in 1.2s ease-out 1.3s both;
+  transform: translateZ(30px);
+  opacity: 0.8;
+}
+@keyframes avt-spin {
+  to { --avt-angle: 360deg; }
+}
+@keyframes avt-ring-in {
+  from { opacity: 0; scale: 0.94; }
+}
+
+/* Quầng sáng thở */
+.avt-glow {
+  animation: avt-breathe 6s ease-in-out infinite;
+}
+@keyframes avt-breathe {
+  0%, 100% { opacity: 0.5; scale: 0.95; }
+  50% { opacity: 1; scale: 1.05; }
+}
+
+/* ---------- Ảnh ---------- */
+.avt-photo {
+  transform: translateZ(10px);
+  animation: avt-reveal 1.5s cubic-bezier(0.76, 0, 0.24, 1) 0.15s both;
+}
+@keyframes avt-reveal {
+  from { clip-path: inset(100% 0 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+/* Ảnh bên trong trượt ngược chiều khung => cảm giác nhìn qua ô cửa */
+.avt-photo img {
+  scale: 1.1;
+  translate: var(--px, 0px) var(--py, 0px);
+  animation: avt-focus 2s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+  transition: translate 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.avt-tilt.is-tracking .avt-photo img {
+  transition-duration: 0.25s;
+}
+/* Chỉ thu nhỏ dần, không làm mờ ảnh */
+@keyframes avt-focus {
+  from { scale: 1.3; }
+  to { scale: 1.1; }
+}
+
+/* Vạch vàng quét lên lúc mở màn */
+.avt-scan-wrap {
+  transform: translateZ(12px);
+  pointer-events: none;
+}
+.avt-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  bottom: 0;
+  background: linear-gradient(90deg, transparent, hsl(var(--primary)) 20%, #fff3d6 50%, hsl(var(--primary)) 80%, transparent);
+  box-shadow: 0 0 18px 3px hsl(var(--primary) / 0.7);
+  animation: avt-scan 1.5s cubic-bezier(0.76, 0, 0.24, 1) 0.15s both;
+  pointer-events: none;
+}
+@keyframes avt-scan {
+  0% { bottom: 0; opacity: 1; }
+  85% { opacity: 1; }
+  100% { bottom: 100%; opacity: 0; }
+}
+
+/* Đốm sáng theo chuột, như ánh đèn trên giấy ánh kim */
+.avt-spot {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 30%),
+    rgb(255 240 205 / 0.35),
+    rgb(255 220 160 / 0.1) 25%,
+    transparent 50%
+  );
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity 0.5s;
+  pointer-events: none;
+}
+.avt-tilt:hover .avt-spot {
+  opacity: 1;
+}
+
+/* Vệt sáng lướt ngang định kỳ */
+.avt-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, rgb(255 244 214 / 0.22) 50%, transparent 62%);
+  translate: -130% 0;
+  animation: avt-sheen 7s ease-in-out 2.5s infinite;
+  pointer-events: none;
+}
+@keyframes avt-sheen {
+  0% { translate: -130% 0; }
+  22%, 100% { translate: 130% 0; }
+}
+
+/* ---------- Bụi vàng bay lên ---------- */
+.avt-dust {
+  pointer-events: none;
+  transform: translateZ(-20px); /* nằm sau ảnh, chỉ lấp lánh quanh viền */
+  -webkit-mask: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+  mask: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+}
+.avt-dust span {
+  position: absolute;
+  bottom: 0;
+  border-radius: 50%;
+  background: #f5dfae;
+  box-shadow: 0 0 6px 1px hsl(var(--primary) / 0.8);
+  opacity: 0;
+  --rise: 420px; /* quãng bay lên, gần bằng chiều cao khung */
+  animation: avt-dust var(--dur) linear var(--delay) infinite;
+}
+@keyframes avt-dust {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: 0.9; }
+  50% { opacity: 0.35; }
+  70% { opacity: 0.85; }
+  100% { transform: translate(var(--drift), calc(var(--rise) * -1)); opacity: 0; }
+}
+
+/* Nhãn trạng thái nổi lên phía trước */
+.avt-badge {
+  transform: translateZ(70px);
+  animation: avt-badge-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1.4s both;
+}
+@keyframes avt-badge-in {
+  from { opacity: 0; translate: -16px 0; }
+}
+
+@media (max-width: 767px) {
+  .avt-dust span { --rise: 300px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avt-float, .avt-ring, .avt-glow, .avt-badge, .avt-dust span, .avt-scan,
+  .avt-photo, .avt-photo img, .avt-photo::after {
+    animation: none !important;
+  }
+  .avt-scan-wrap, .avt-dust { display: none; }
+  .avt-stack { transform: none !important; }
+}

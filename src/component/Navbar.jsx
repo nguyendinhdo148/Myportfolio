@@ -4,9 +4,8 @@ import { cn } from "@/lib/utils";
 
 const navItems = [
   { name: "Giới thiệu", href: "#introduce" },
-  { name: "Kỹ năng & công cụ", href: "#skills" },
+  { name: "Kỹ năng", href: "#skills" },
   { name: "Dự án", href: "#projects" },
-  // { name: "Chứng chỉ & CV", href: "#certificates-section" },
   { name: "Kinh nghiệm", href: "#Work-experience" },
 ];
 
@@ -15,120 +14,96 @@ export const Navbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 10);
-    };
+    const handleScroll = () => setIsScrolled(window.scrollY > 10);
+    handleScroll();
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Scroll mượt
+  // Cuộn mượt tới section
   const handleNavClick = (e, href) => {
     e.preventDefault();
-    const target = document.querySelector(href);
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth" });
-    }
+    document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
     setIsMenuOpen(false);
   };
 
   return (
     <nav
       className={cn(
-        "fixed top-0 w-full z-50 transition-all duration-300 bg-transparent",
-        isScrolled ? "py-3" : "py-5"
+        "fixed top-0 inset-x-0 z-50 transition-all duration-300",
+        isScrolled
+          ? "py-3 bg-background/75 backdrop-blur-xl border-b border-foreground/10"
+          : "py-5 bg-transparent border-b border-transparent"
       )}
     >
-      {/* Logo trong container */}
-      <div className="container flex items-center">
-        <a href="#" className="relative z-50 flex items-center gap-2">
+      <div className="max-w-6xl mx-auto px-5 sm:px-6 flex items-center justify-between">
+        <a
+          href="#introduce"
+          onClick={(e) => handleNavClick(e, "#introduce")}
+          className="relative z-50 flex items-center gap-3"
+        >
           <img
-            src="logotab.jpg"
-            alt="Logo Nguyễn Đình Đô"
-            className="w-8 h-8 rounded-full object-cover"
+            src="/logotab.jpg"
+            alt=""
+            className="w-8 h-8 rounded-full object-cover ring-1 ring-primary/40"
           />
-          <span
-  className={cn(
-    "px-3 py-1 rounded-lg text-xl font-bold text-glow transition-all",
-    isScrolled
-      ? "bg-white/10 backdrop-blur-sm"
-      : "bg-black/10 backdrop-blur-sm"
-  )}
->
-  Nguyễn Đình Đô
-</span>
-
+          <span className="font-display text-lg sm:text-xl font-medium tracking-tight text-foreground">
+            Nguyễn Đình Đô
+          </span>
         </a>
 
-        {/* Mobile Menu Button */}
+        {/* Desktop */}
+        <div className="hidden md:flex items-center gap-8">
+          {navItems.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              onClick={(e) => handleNavClick(e, item.href)}
+              className="relative text-sm text-foreground/70 transition-colors hover:text-foreground after:absolute after:left-0 after:-bottom-1.5 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-primary after:transition-transform after:duration-300 hover:after:scale-x-100"
+            >
+              {item.name}
+            </a>
+          ))}
+          <a
+            href="#contact"
+            onClick={(e) => handleNavClick(e, "#contact")}
+            className="rounded-full border border-primary/60 px-5 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+          >
+            Liên hệ
+          </a>
+        </div>
+
+        {/* Mobile */}
         <button
-          className="md:hidden ml-auto relative z-50"
+          className="md:hidden relative z-50 w-10 h-10 grid place-items-center rounded-full text-foreground"
           onClick={() => setIsMenuOpen((prev) => !prev)}
           aria-label={isMenuOpen ? "Đóng menu" : "Mở menu"}
+          aria-expanded={isMenuOpen}
         >
-          {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
+          {isMenuOpen ? <X size={22} /> : <Menu size={22} />}
         </button>
       </div>
 
-      {/* DESKTOP MENU – NEO SÁT PHẢI */}
-      <div
-        className={cn(
-          "hidden md:flex fixed top-4 right-24 space-x-6",
-          isScrolled && "top-3"
-        )}
-      >
-        {navItems.map((item, key) => (
-          <a
-            key={key}
-            href={item.href}
-            onClick={(e) => handleNavClick(e, item.href)}
-            className={cn(
-              "px-4 py-2 rounded-lg transition-colors duration-300",
-              "text-foreground/80 hover:text-primary",
-              isScrolled
-                ? "bg-white/10 backdrop-blur-sm"
-                : "bg-black/10 backdrop-blur-sm"
-            )}
-          >
-            {item.name}
-          </a>
-        ))}
-      </div>
-
-      {/* MOBILE MENU */}
       {isMenuOpen && (
-        <>
-          {/* Overlay */}
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 md:hidden"
-            onClick={() => setIsMenuOpen(false)}
-          />
-
-          {/* Menu */}
-          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center md:hidden">
-            <button
-              className="absolute top-5 right-5 p-2 rounded-full bg-white/10 backdrop-blur-md"
-              onClick={() => setIsMenuOpen(false)}
-              aria-label="Đóng menu"
-            >
-              <X size={24} />
-            </button>
-
-            <div className="flex flex-col space-y-6">
-              {navItems.map((item, key) => (
+        <div className="md:hidden fixed inset-0 z-40 bg-background/95 backdrop-blur-xl flex flex-col justify-center px-8">
+          <ul className="space-y-2">
+            {[...navItems, { name: "Liên hệ", href: "#contact" }].map((item, i) => (
+              <li key={item.href}>
                 <a
-                  key={key}
                   href={item.href}
                   onClick={(e) => handleNavClick(e, item.href)}
-                  className="w-64 text-center px-8 py-3 rounded-xl bg-white/10 backdrop-blur-md text-xl font-semibold text-foreground/90 hover:text-primary transition-colors shadow-lg"
+                  className="flex items-baseline gap-4 py-3 border-b border-foreground/10 text-foreground hover:text-primary transition-colors"
                 >
-                  {item.name}
+                  <span className="text-xs tabular-nums text-primary">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="font-display text-3xl">{item.name}</span>
                 </a>
-              ))}
-            </div>
-          </div>
-        </>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </nav>
   );
 };
+
+export default Navbar;

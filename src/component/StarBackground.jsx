@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 /* =====================
    TYPES
@@ -14,34 +14,10 @@ import { useState, useEffect, useCallback } from "react";
  * @property {number} twinkleDelay
  */
 
-/**
- * @typedef {Object} Meteor
- * @property {number} id
- * @property {number} size
- * @property {number} x
- * @property {number} y
- * @property {number} delay
- * @property {number} animationDuration
- * @property {number} angle
- */
 
-/**
- * @typedef {Object} ShootingStar
- * @property {number} id
- * @property {number} x
- * @property {number} y
- * @property {number} length
- * @property {number} delay
- * @property {number} duration
- * @property {number} angle
- * @property {number} trailLength
- */
 
 export const StarBackground = () => {
   const [stars, setStars] = useState([]);
-  const [meteors, setMeteors] = useState([]);
-  const [shootingStars, setShootingStars] = useState([]);
-  const [isScrolling, setIsScrolling] = useState(false);
 
   const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
 
@@ -68,93 +44,27 @@ export const StarBackground = () => {
   }, [isMobile]);
 
   /* =====================
-     METEORS
-  ===================== */
-  const generateMeteors = useCallback(() => {
-    const numberOfMeteors = isMobile ? 2 : 4;
-    const newMeteors = [];
-
-    for (let i = 0; i < numberOfMeteors; i++) {
-      newMeteors.push({
-        id: i,
-        size: Math.random() * 1.5 + 0.5,
-        x: Math.random() * 100 + 20,
-        y: Math.random() * 30,
-        delay: Math.random() * 20,
-        animationDuration: Math.random() * 4 + 3,
-        angle: 215,
-      });
-    }
-
-    setMeteors(newMeteors);
-  }, [isMobile]);
-
-  /* =====================
-     SHOOTING STARS (GIỮ NHƯ CŨ – GIẢM SỐ LƯỢNG)
-  ===================== */
-  const generateShootingStars = useCallback(() => {
-    const numberOfShootingStars = isMobile ? 3 : 5;
-    const newShootingStars = [];
-
-    for (let i = 0; i < numberOfShootingStars; i++) {
-      const angle = 215 + (Math.random() * 10 - 5);
-
-      newShootingStars.push({
-        id: i,
-        x: Math.random() * 100 + 50,
-        y: Math.random() * 40,
-        length: Math.random() * 80 + 60,
-        delay: Math.random() * 25,
-        duration: Math.random() * 3 + 1.5,
-        angle,
-        trailLength: Math.random() * 30 + 20,
-      });
-    }
-
-    setShootingStars(newShootingStars);
-  }, [isMobile]);
-
-  /* =====================
      INIT + RESIZE
   ===================== */
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     generateStars();
-    generateMeteors();
-    generateShootingStars();
 
+    // Chỉ tạo lại khi đổi chiều rộng. Trên điện thoại, lúc lướt thanh địa chỉ co giãn
+    // làm bắn "resize" theo chiều cao; tạo lại lúc đó khiến nền bị giật.
+    let lastWidth = window.innerWidth;
     const handleResize = () => {
+      if (window.innerWidth === lastWidth) return;
+      lastWidth = window.innerWidth;
       generateStars();
-      generateMeteors();
-      generateShootingStars();
     };
 
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [generateStars, generateMeteors, generateShootingStars]);
-
-  /* =====================
-     PAUSE ANIMATION WHEN SCROLL
-  ===================== */
-  useEffect(() => {
-    let timer;
-
-    const onScroll = () => {
-      setIsScrolling(true);
-      clearTimeout(timer);
-      timer = setTimeout(() => setIsScrolling(false), 150);
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [generateStars]);
 
   return (
-    <div
-      className={`fixed inset-0 overflow-hidden pointer-events-none z-0 ${
-        isScrolling ? "pause-animation" : ""
-      }`}
-    >
+    <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
       {/* Background stars */}
       {stars.map((star) => (
         <div
@@ -174,72 +84,68 @@ export const StarBackground = () => {
         />
       ))}
 
-      {/* Meteors */}
-      {meteors.map((meteor) => (
-        <div
-          key={`meteor-${meteor.id}`}
-          className="meteor"
-          style={{
-            width: `${meteor.size * 80}px`,
-            height: `${meteor.size}px`,
-            left: `${meteor.x}%`,
-            top: `${meteor.y}%`,
-            animation: `meteor ${meteor.animationDuration}s linear ${meteor.delay}s infinite`,
-            transform: `rotate(${meteor.angle}deg)`,
-          }}
-        />
-      ))}
-
-      {/* Shooting stars */}
-      {shootingStars.map((star) => (
-        <div
-          key={`shooting-${star.id}`}
-          className="absolute"
-          style={{
-            left: `${star.x}%`,
-            top: `${star.y}%`,
-            width: `${star.length}px`,
-            height: "1px",
-            animation: `meteor ${star.duration}s linear ${star.delay}s infinite`,
-            transform: `rotate(${star.angle}deg)`,
-            opacity: 0,
-          }}
-        >
-          <div
-            className="absolute rounded-full"
-            style={{
-              width: "4px",
-              height: "4px",
-              background: "white",
-              boxShadow: "0 0 6px rgba(255,255,255,0.8)",
-              left: "0",
-              top: "-1.5px",
-            }}
-          />
-          <div
-            className="absolute"
-            style={{
-              width: `${star.length - 10}px`,
-              height: "1px",
-              background:
-                "linear-gradient(90deg, rgba(255,255,255,1) 0%, rgba(255,255,255,0) 100%)",
-              left: "4px",
-              top: "0",
-            }}
-          />
-          <div
-            className="absolute"
-            style={{
-              width: `${star.trailLength}px`,
-              height: "1px",
-              background:
-                "linear-gradient(90deg, rgba(255,255,255,0.3) 0%, transparent 100%)",
-              left: `-${star.trailLength}px`,
-              top: "0",
-            }}
-          />
-        </div>
-      ))}
+      <ShootingStars />
     </div>
   );
+};
+
+/* =====================
+   SHOOTING STARS
+   Sinh ngẫu nhiên từng sao băng: mỗi sao bay đúng một lần với vị trí, góc,
+   độ dài, tốc độ khác nhau rồi tự biến mất. Không có sao nào đứng chờ.
+===================== */
+const rand = (min, max) => Math.random() * (max - min) + min;
+
+const ShootingStars = () => {
+  const [items, setItems] = useState([]);
+  const nextId = useRef(0);
+
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const mobile = window.innerWidth < 768;
+    let timer;
+
+    const spawn = () => {
+      // Tab đang ẩn thì không sinh thêm, tránh dồn cả loạt khi quay lại
+      if (!document.hidden) {
+        const bright = Math.random() < 0.25; // thỉnh thoảng có sao sáng, dài hơn
+        const item = {
+          id: nextId.current++,
+          x: rand(-5, 85),
+          y: rand(-10, 45),
+          angle: rand(205, 228),
+          length: bright ? rand(160, 240) : rand(70, 150),
+          distance: rand(mobile ? 300 : 500, mobile ? 560 : 950),
+          duration: bright ? rand(1.8, 2.6) : rand(1.3, 2.1),
+          thickness: bright ? 2 : rand(1, 1.6),
+        };
+        setItems((list) => [...list.slice(-10), item]);
+      }
+      // Khoảng nghỉ ngẫu nhiên, thỉnh thoảng có 2 sao bay gần nhau
+      const gap = Math.random() < 0.25 ? rand(200, 600) : rand(mobile ? 1200 : 600, mobile ? 3200 : 2200);
+      timer = setTimeout(spawn, gap);
+    };
+
+    timer = setTimeout(spawn, rand(300, 1200));
+    return () => clearTimeout(timer);
+  }, []);
+
+  const remove = (id) => setItems((list) => list.filter((it) => it.id !== id));
+
+  return items.map((s) => (
+    <div
+      key={s.id}
+      className="shooting-star"
+      onAnimationEnd={() => remove(s.id)}
+      style={{
+        left: `${s.x}%`,
+        top: `${s.y}%`,
+        width: `${s.length}px`,
+        height: `${s.thickness}px`,
+        "--angle": `${s.angle}deg`,
+        "--distance": `${s.distance}px`,
+        animationDuration: `${s.duration}s`,
+      }}
+    />
+  ));
 };

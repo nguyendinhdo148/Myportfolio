@@ -1,4 +1,3 @@
-import { ThemeToggle } from "@/component/ThemeToggle";
 import { StarBackground } from "@/component/StarBackground";
 import { Navbar } from "@/component/Navbar";
 import { Introduce } from "@/component/Introduce";
@@ -22,9 +21,6 @@ export const Home = () => {
 
   return (
     <div className="min-h-screen bg-background text-foreground overflow-x-hidden">
-      {/* Theme Toggle */}
-      <ThemeToggle />
-
       {/* Background Effects */}
       <StarBackground />
       {/* (sau này có thể thêm gradient / blur / particles) */}
