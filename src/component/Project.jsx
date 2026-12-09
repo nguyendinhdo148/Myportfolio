@@ -1,713 +1,353 @@
-import React, { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Github, Globe, Smartphone, Cpu, Database, Shield, Lock, ArrowUp, ExternalLink } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, FileText, Pause, Play, X } from "lucide-react";
+import { projectData as projects } from "@/lib/projectData";
+import "./Project.css";
 
-// Component cho mobile skeleton
-const MobileSkeleton = () => (
-  <div className="md:hidden grid grid-cols-3 gap-2 sm:gap-3">
-    {[1, 2, 3].map((item) => (
-      <div key={item} className="bg-card rounded-xl border overflow-hidden shadow-sm animate-pulse">
-        <div className="h-20 sm:h-28 bg-muted"></div>
-        <div className="p-2">
-          <div className="flex items-center gap-2 mb-2">
-            <div className="w-6 h-6 bg-muted rounded"></div>
-            <div className="flex-1">
-              <div className="h-3 bg-muted rounded w-3/4 mb-1"></div>
-              <div className="h-2 bg-muted rounded w-1/2"></div>
-            </div>
-          </div>
-          <div className="space-y-1 mb-2">
-            <div className="h-2 bg-muted rounded w-full"></div>
-            <div className="h-2 bg-muted rounded w-2/3"></div>
-          </div>
-          <div className="flex gap-1">
-            <div className="flex-1 h-6 bg-muted rounded"></div>
-            <div className="flex-1 h-6 bg-muted rounded"></div>
-          </div>
-        </div>
-      </div>
-    ))}
-  </div>
-);
+const COUNT = projects.length;
+// Lặp danh sách 2 lần để vòng ảnh luôn kín hai bên
+const WALL = [...projects, ...projects];
+
+const SLIDES_PER_SECOND = 0.3;
+const FOLLOW_SPEED = 8;
+const STEP_ANGLE = 0.25;
+
+// Các dự án có trang chi tiết trong App.jsx
+const HAS_DETAIL = new Set([
+  "job-portal-web",
+  "job-portal-mobile",
+  "p2p-file-share",
+  "hr-management-system",
+  "eldoko-restaurant",
+  "finance-management",
+  "vietour-booking",
+]);
+
+const STATUS_COLOR = {
+  "Đang hoạt động": "#22c55e",
+  "Đang phát triển": "#eab308",
+};
+
+const mod = (n, m) => ((n % m) + m) % m;
+// Khoảng cách ngắn nhất từ vị trí hiện tại tới ô i trên vòng có `size` ô
+const offset = (i, position, size) => mod(i - position + size / 2, size) - size / 2;
+const pad = (n) => String(n).padStart(2, "0");
+const prefersReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export const Project = () => {
-  const [activeTab, setActiveTab] = useState("all");
-  const [showBackToTop, setShowBackToTop] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [active, setActive] = useState(0);
+  const [playing, setPlaying] = useState(() => !prefersReducedMotion());
+  const [viewing, setViewing] = useState(null);
 
-  // Thêm event listener để hiển thị nút back to top
-  React.useEffect(() => {
-    const handleScroll = () => {
-      setShowBackToTop(window.scrollY > 300);
+  const stageRef = useRef(null);
+  const lensRef = useRef(null);
+  const modalRef = useRef(null);
+  const cardRefs = useRef([]);
+  const slideRefs = useRef([]);
+  // Trạng thái chuyển động, đổi mỗi khung hình nên không đưa vào React state
+  const motion = useRef({ position: 0, target: 0, drag: null, dragEnded: -Infinity, hovered: false, pendingOpen: null });
+
+  // Vòng lặp vẽ, chỉ chạy khi section nằm trong màn hình
+  useEffect(() => {
+    const stage = stageRef.current;
+    const lens = lensRef.current;
+    const m = motion.current;
+    const reduced = prefersReducedMotion();
+    let raf = 0;
+    let last = 0;
+
+    const draw = () => {
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      const fit = Math.max(w / 1440, 0.5);
+      const lensW = Math.min(w * (w <= 760 ? 0.66 : 0.38), 600, (h - 40) * 1.5);
+      const lensH = lensW / 1.5;
+      lens.style.width = `${lensW}px`;
+      lens.style.height = `${lensH}px`;
+      lens.style.setProperty("--rim", `${Math.max(6, lensW * 0.022)}px`);
+
+      const radius = 650 * fit;
+      const perspective = 900 * fit;
+      const recess = 260 * fit;
+      const baseScale = 0.84 * Math.min(1.3, fit);
+      stage.style.perspective = `${perspective}px`;
+
+      cardRefs.current.forEach((card, i) => {
+        const theta = offset(i, m.position, WALL.length) * STEP_ANGLE;
+        const x = radius * Math.sin(theta);
+        const z = radius * (1 - Math.cos(theta)) - recess;
+        const edge = Math.min(1, Math.abs((x * perspective) / (perspective - z)) / (w / 2));
+        const scale = baseScale * (1 + 0.6 * edge ** 3);
+        card.style.transform = `translate(-50%,-50%) translateX(${x}px) translateZ(${z}px) rotateY(${-theta}rad) scale(${scale})`;
+        card.style.zIndex = Math.round((1 - Math.cos(theta)) * 1000);
+        card.style.visibility = Math.abs(theta) > 1.4 ? "hidden" : "visible";
+      });
+      slideRefs.current.forEach((slide, i) => {
+        const d = offset(i, m.position, COUNT);
+        slide.style.transform = `translateX(${d * 100}%)`;
+        slide.style.visibility = Math.abs(d) < 1.1 ? "visible" : "hidden";
+      });
+      setActive(mod(Math.round(m.position), COUNT));
     };
-    
-    // Giả lập loading cho mobile
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 1000);
-    
-    window.addEventListener('scroll', handleScroll);
+
+    const frame = (time) => {
+      const dt = Math.min((time - last) / 1000, 0.05);
+      last = time;
+      const idle = !m.drag && !m.hovered && m.pendingOpen === null && !modalRef.current?.open;
+      if (playing && idle) m.target += dt * SLIDES_PER_SECOND;
+      m.position += (m.target - m.position) * (reduced ? 1 : Math.min(1, dt * FOLLOW_SPEED));
+      if (m.pendingOpen !== null && Math.abs(m.target - m.position) < 0.01) {
+        m.position = m.target;
+        setViewing(m.pendingOpen);
+        m.pendingOpen = null;
+      }
+      draw();
+      raf = requestAnimationFrame(frame);
+    };
+
+    draw();
+    const observer = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(raf);
+      if (entry.isIntersecting) {
+        last = performance.now();
+        raf = requestAnimationFrame(frame);
+      }
+    });
+    observer.observe(stage);
     return () => {
-      window.removeEventListener('scroll', handleScroll);
-      clearTimeout(timer);
+      observer.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [playing]);
+
+  // Kéo ngang bằng chuột / vuốt
+  useEffect(() => {
+    const m = motion.current;
+    const onMove = (e) => {
+      if (!m.drag) return;
+      const dx = e.clientX - m.drag.x;
+      if (!m.drag.moved && Math.abs(dx) <= 5) return;
+      m.drag.moved = true;
+      m.pendingOpen = null;
+      m.target = m.drag.start - dx / (stageRef.current.clientWidth < 760 ? 90 : 160);
+    };
+    const onEnd = (e) => {
+      if (!m.drag) return;
+      if (m.drag.moved) {
+        m.target = Math.round(m.target);
+        m.dragEnded = e.timeStamp;
+        setPlaying(false);
+      }
+      m.drag = null;
+      stageRef.current.classList.remove("is-dragging");
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
     };
   }, []);
 
-  // Dữ liệu dự án đầy đủ
-  const projectData = [
-    {
-      id: "bptech-ecommerce",
-      title: "BPTech - Giải Pháp Công Nghệ",
-      category: "Website Bán Hàng / E-commerce",
-      status: "Đang hoạt động",
-      year: "2026",
-      description: "Nền tảng thương mại điện tử bán các sản phẩm công nghệ, máy in,máy chấm công, máy in mã vạch, phụ kiện với đầy đủ tính năng giỏ hàng, thanh toán và quản lý đơn hàng.",
-      longDescription: "BPTech là website bán hàng chuyên cung cấp các sản phẩm công nghệ, máy in,máy chấm công, máy in mã vạch, linh kiện và phụ kiện. Hệ thống được xây dựng trên MERN Stack với đầy đủ tính năng: quản lý sản phẩm, giỏ hàng, thanh toán trực tuyến, quản lý đơn hàng, và bảng điều khiển cho admin. Giao diện hiện đại, thân thiện với người dùng, tối ưu trải nghiệm mua sắm trên mọi thiết bị.",
-      imageUrl: "/ecom.png",
-      videoDemo: "",
-      liveUrl: "https://bptech-store.vercel.app",
-      techStack: [
-        { name: "React", icon: "⚛️", color: "bg-blue-100 dark:bg-blue-900/30" },
-        { name: "Node.js", icon: "🟢", color: "bg-green-100 dark:bg-green-900/30" },
-        { name: "MongoDB", icon: "🍃", color: "bg-emerald-100 dark:bg-emerald-900/30" },
-        { name: "Express", icon: "🚂", color: "bg-gray-100 dark:bg-gray-800" },
-        { name: "Tailwind CSS", icon: "🎨", color: "bg-cyan-100 dark:bg-cyan-900/30" },
-        { name: "JWT", icon: "🔐", color: "bg-purple-100 dark:bg-purple-900/30" }
-      ],
-      features: [
-        "Quản lý sản phẩm động",
-        "Giỏ hàng thông minh",
-        "Thanh toán trực tuyến",
-        "Quản lý đơn hàng",
-        "Dashboard Admin",
-        "Xác thực JWT bảo mật"
-      ],
-      challenges: [
-        "Xử lý thanh toán an toàn",
-        "Quản lý tồn kho thời gian thực",
-        "Tối ưu hiệu suất tải sản phẩm"
-      ],
-      platform: "Web",
-      icon: <Globe className="w-6 h-6" />
-    },
-    {
-      id: "job-portal-web",
-      title: "Tuyển Dụng Đồng Nai",
-      category: "Ứng dụng Web",
-      status: "Đang hoạt động",
-      year: "2024",
-      description: "Ứng dụng web tìm kiếm việc làm với AI matching từ OpenAI/Gemini, thông báo thời gian thực và Cloudinary media hosting.",
-      longDescription: "Job Portal là nền tảng tìm kiếm việc làm thế hệ mới sử dụng MERN stack với tích hợp AI từ OpenAI và Gemini. Hệ thống hỗ trợ thông báo thời gian thực, tìm kiếm nâng cao với bộ lọc đa chiều, Cloudinary cho tải lên media và hệ thống theo dõi ứng tuyển từ A đến Z.",
-      imageUrl: "/posterViejob-web.jpg",
-      videoDemo: "/WebsiteFindJob.mp4",
-      liveUrl: "https://www.tuyendungdongnai.com/",
-      techStack: [
-        { name: "React", icon: "⚛️", color: "bg-blue-100 dark:bg-blue-900/30" },
-        { name: "Node.js", icon: "🟢", color: "bg-green-100 dark:bg-green-900/30" },
-        { name: "MongoDB", icon: "🍃", color: "bg-emerald-100 dark:bg-emerald-900/30" },
-        { name: "Express.js", icon: "🚂", color: "bg-gray-100 dark:bg-gray-800" },
-        { name: "Cloudinary", icon: "☁️", color: "bg-sky-100 dark:bg-sky-900/30" },
-        { name: "OpenAI API", icon: "🧠", color: "bg-purple-100 dark:bg-purple-900/30" },
-        { name: "Gemini AI", icon: "🌟", color: "bg-yellow-100 dark:bg-yellow-900/30" }
-      ],
-      features: [
-        "Kết hợp việc làm bằng AI",
-        "Thông báo thời gian thực",
-        "Quản lý media với Cloudinary",
-        "Công cụ tìm kiếm nâng cao",
-        "Mô phỏng phỏng vấn",
-        "Bảng điều khiển phân tích"
-      ],
-      challenges: [
-        "Độ phức tạp tích hợp AI",
-        "Khả năng mở rộng thời gian thực",
-        "Hiệu suất xử lý media"
-      ],
-      platform: "Web",
-      icon: <Globe className="w-6 h-6" />
-    },
-    {
-      id: "job-portal-mobile",
-      title: "VieJobs - Ứng dụng tìm kiếm việc làm",
-      category: "Ứng dụng Di động",
-      status: "Đang phát triển",
-      year: "2024",
-      description: "Ứng dụng di động tìm việc làm với Flutter, tích hợp AI recommendations, định vị và push notifications.",
-      longDescription: "Ứng dụng di động xây dựng với Flutter và Dart, kết nối với MERN backend. Ứng dụng hỗ trợ tìm kiếm việc làm theo vị trí, push notifications, chế độ offline và AI chat assistant. Tích hợp OpenAI và Gemini AI cho job recommendations cá nhân hóa.",
-      imageUrl: "/mobieHome.jpg",
-      videoDemo: "/videos/job-portal-mobile-demo.mp4",
-      liveUrl: "https://expo.dev/@yourusername/job-portal-mobile",
-      techStack: [
-        { name: "Flutter", icon: "📱", color: "bg-blue-100 dark:bg-blue-900/30" },
-        { name: "Dart", icon: "🎯", color: "bg-cyan-100 dark:bg-cyan-900/30" },
-        { name: "React", icon: "⚛️", color: "bg-indigo-100 dark:bg-indigo-900/30" },
-        { name: "Node.js", icon: "🟢", color: "bg-green-100 dark:bg-green-900/30" },
-        { name: "OpenAI API", icon: "🧠", color: "bg-purple-100 dark:bg-purple-900/30" },
-        { name: "Gemini AI", icon: "🌟", color: "bg-yellow-100 dark:bg-yellow-900/30" },
-      ],
-      features: [
-        "Tìm kiếm theo vị trí",
-        "Trợ lý nghề nghiệp AI",
-        "Thông báo đẩy",
-        "Chế độ offline",
-        "Tham quan công ty AR",
-        "Tìm kiếm bằng giọng nói"
-      ],
-      challenges: [
-        "Hiệu suất đa nền tảng",
-        "Cập nhật vị trí thời gian thực",
-        "Tối ưu hóa mô hình AI"
-      ],
-      platform: "Mobile",
-      icon: <Smartphone className="w-6 h-6" />
-    },
-    {
-      id: "hr-management-system",
-      title: "Hệ Thống Quản Lý Nhân Sự",
-      category: "Ứng dụng Web / HRM",
-      status: "Đang hoạt động",
-      year: "2026",
-      description: "Phần mềm đồng bộ máy chấm công, tự động hóa tính lương, OT, thuế TNCN, BHXH và gửi phiếu lương tự động.",
-      longDescription: "Hệ thống quản lý nhân sự toàn diện cho phép đẩy dữ liệu trực tiếp từ máy chấm công. Tự động hóa quá trình chấm công, tính OT (Overtime) và Clear OT. Hệ thống tự động tính toán bảo hiểm xã hội (BHXH), thuế thu nhập cá nhân (TNCN), đồng thời tự động gửi phiếu lương hàng tháng qua email và lưu trữ thông tin hồ sơ nhân viên an toàn.",
-      imageUrl: "/hr-management-cover.png",
-      videoDemo: "",
-      liveUrl: "https://quan-ly-nhan-su-yzpf.onrender.com/",
-      techStack: [
-        { name: "React", icon: "⚛️", color: "bg-blue-100 dark:bg-blue-900/30" },
-        { name: "Node.js", icon: "🟢", color: "bg-green-100 dark:bg-green-900/30" },
-        { name: "MongoDB", icon: "🍃", color: "bg-emerald-100 dark:bg-emerald-900/30" },
-        { name: "Express", icon: "🚂", color: "bg-gray-100 dark:bg-gray-800" },
-        { name: "Nodemailer", icon: "📧", color: "bg-red-100 dark:bg-red-900/30" }
-      ],
-      features: [
-        "Đồng bộ máy chấm công",
-        "Tự động tính OT / Clear OT",
-        "Gửi phiếu lương qua email",
-        "Tính toán BHXH & TNCN",
-        "Quản lý hồ sơ nhân sự",
-        "Phân quyền bảo mật"
-      ],
-      challenges: [
-        "Xử lý khối lượng lớn dữ liệu chấm công",
-        "Logic tính lương và thuế phức tạp",
-        "Đồng bộ dữ liệu thời gian thực"
-      ],
-      platform: "Web",
-      icon: <Database className="w-6 h-6" />
-    },
-    {
-      id: "maxim-saigon",
-      title: "Maxim Saigon",
-      category: "Landing Page / Web",
-      status: "Đang hoạt động",
-      year: "2025",
-      description: "Website giới thiệu nhà hàng cao cấp Maxim Saigon với giao diện sang trọng, tối ưu trải nghiệm.",
-      longDescription: "Website giới thiệu thương hiệu nhà hàng cao cấp Maxim Saigon. Tập trung mạnh vào UI/UX sang trọng, thiết kế hình ảnh sắc nét, mượt mà nhằm thu hút thực khách và tối ưu hóa SEO trên các công cụ tìm kiếm.",
-      imageUrl: "/fugu/fugu-cover.png",
-      videoDemo: "",
-      liveUrl: "https://www.maximsaigon.vn/",
-      techStack: [
-        { name: "React", icon: "⚛️", color: "bg-blue-100 dark:bg-blue-900/30" },
-        { name: "Tailwind CSS", icon: "🎨", color: "bg-cyan-100 dark:bg-cyan-900/30" },
-        { name: "Vercel", icon: "▲", color: "bg-gray-200 dark:bg-gray-700" }
-      ],
-      features: [
-        "Thiết kế sang trọng, hiện đại",
-        "Tối ưu UI/UX",
-        "Hiệu ứng cuộn mượt mà",
-        "Tương thích mọi thiết bị di động"
-      ],
-      challenges: [
-        "Tối ưu hình ảnh dung lượng lớn",
-        "Tăng tốc độ tải trang"
-      ],
-      platform: "Web",
-      icon: <Globe className="w-6 h-6" />
-    },
-    {
-      id: "eldoko-restaurant",
-      title: "Eldoko Restaurant",
-      category: "Landing Page / Web",
-      status: "Đang hoạt động",
-      year: "2025",
-      description: "Website giới thiệu nhà hàng Eldoko, thể hiện thực đơn độc đáo và không gian đặc trưng của quán.",
-      longDescription: "Trang web chính thức của nhà hàng Eldoko. Hiển thị thực đơn trực quan, phòng trưng bày không gian quán và cung cấp thông tin liên hệ, đặt bàn một cách dễ dàng và nhanh chóng nhất cho khách hàng.",
-      imageUrl: "/eldoko-cover.png",
-      videoDemo: "",
-      liveUrl: "https://eldoko.vercel.app/",
-      techStack: [
-        { name: "React", icon: "⚛️", color: "bg-blue-100 dark:bg-blue-900/30" },
-        { name: "Tailwind CSS", icon: "🎨", color: "bg-cyan-100 dark:bg-cyan-900/30" },
-        { name: "Vercel", icon: "▲", color: "bg-gray-200 dark:bg-gray-700" }
-      ],
-      features: [
-        "Trưng bày thực đơn đặc sắc",
-        "Thư viện hình ảnh sắc nét",
-        "Tích hợp bản đồ & liên hệ",
-        "Responsive trên mọi màn hình"
-      ],
-      challenges: [
-        "Thiết kế mang tính bản sắc thương hiệu",
-        "SEO Onpage"
-      ],
-      platform: "Web",
-      icon: <Globe className="w-6 h-6" />
-    },
-    {
-      id: "finance-management",
-      title: "Hệ Thống Báo Cáo Tài Chính",
-      category: "Ứng dụng Web / Dashboard",
-      status: "Đang hoạt động",
-      year: "2026",
-      description: "Phần mềm quản lý tài chính nội bộ, theo dõi dòng tiền, thu chi và xuất báo cáo tự động.",
-      longDescription: "Hệ thống quản trị tài chính nội bộ dành riêng cho doanh nghiệp. Cho phép theo dõi sát sao dòng tiền vào ra, phân loại các khoản thu chi, và tự động tạo các báo cáo tài chính trực quan thông qua hệ thống biểu đồ chi tiết.",
-      imageUrl: "/finance-cover.png",
-      videoDemo: "",
-      liveUrl: "https://pm-privatee.onrender.com/",
-      techStack: [
-        { name: "React", icon: "⚛️", color: "bg-blue-100 dark:bg-blue-900/30" },
-        { name: "Node.js", icon: "🟢", color: "bg-green-100 dark:bg-green-900/30" },
-        { name: "MongoDB", icon: "🍃", color: "bg-emerald-100 dark:bg-emerald-900/30" },
-        { name: "Chart.js", icon: "📊", color: "bg-pink-100 dark:bg-pink-900/30" }
-      ],
-      features: [
-        "Dashboard tổng quan tài chính",
-        "Quản lý thu / chi chi tiết",
-        "Tạo báo cáo tự động",
-        "Biểu đồ phân tích dữ liệu",
-        "Phân quyền nội bộ bảo mật"
-      ],
-      challenges: [
-        "Bảo mật và toàn vẹn dữ liệu tài chính",
-        "Hiển thị biểu đồ dữ liệu lớn mượt mà"
-      ],
-      platform: "Web",
-      icon: <Shield className="w-6 h-6" />
-    },
-    {
-      id: "vietour-booking",
-      title: "Vietour - Nền tảng Đặt bàn Nhà hàng",
-      category: "Ứng dụng Web",
-      status: "Đang hoạt động",
-      year: "2026",
-      description: "Website chuyên cung cấp dịch vụ tìm kiếm, đánh giá và đặt bàn tại các hệ thống quán ăn, nhà hàng.",
-      longDescription: "Vietour là nền tảng kết nối thực khách với các nhà hàng, quán ăn. Cung cấp các tính năng tìm kiếm theo khu vực, xem menu trực tuyến, đánh giá từ khách hàng và đặc biệt là hệ thống booking đặt chỗ trước vô cùng tiện lợi.",
-      imageUrl: "/vietour-cover.png",
-      videoDemo: "",
-      liveUrl: "https://vietour-fe.onrender.com/",
-      techStack: [
-        { name: "React", icon: "⚛️", color: "bg-blue-100 dark:bg-blue-900/30" },
-        { name: "Node.js", icon: "🟢", color: "bg-green-100 dark:bg-green-900/30" },
-        { name: "Express", icon: "🚂", color: "bg-gray-100 dark:bg-gray-800" },
-        { name: "MongoDB", icon: "🍃", color: "bg-emerald-100 dark:bg-emerald-900/30" }
-      ],
-      features: [
-        "Tìm kiếm và lọc nhà hàng",
-        "Hệ thống đặt bàn trực tuyến",
-        "Chức năng review, đánh giá",
-        "Quản lý trạng thái Booking cho chủ nhà hàng"
-      ],
-      challenges: [
-        "Xử lý xung đột lịch đặt bàn",
-        "Tối ưu trải nghiệm tìm kiếm"
-      ],
-      platform: "Web",
-      icon: <Globe className="w-6 h-6" />
-    },
-    {
-      id: "p2p-file-share",
-      title: "VieCloud - Lưu trữ và chia sẻ file P2P",
-      category: "Ứng dụng Web",
-      status: "Tạm dừng",
-      year: "2024",
-      description: "Nền tảng chia sẻ file peer-to-peer với mã hóa end-to-end, Java Spring Boot backend và React frontend.",
-      longDescription: "Nền tảng chia sẻ file sử dụng WebRTC cho kết nối P2P trực tiếp, với Spring Boot backend và React frontend. Hệ thống hỗ trợ mã hóa end-to-end và theo dõi chuyển dữ liệu thời gian thực.",
-      imageUrl: "/dashViecloud.jpg",
-      videoDemo: "/videos/p2p-file-share-demo.mp4",
-      liveUrl: "https://p2p-fileshare-demo.vercel.app",
-      techStack: [
-        { name: "Java", icon: "☕", color: "bg-red-100 dark:bg-red-900/30" },
-        { name: "Spring Boot", icon: "🌱", color: "bg-green-100 dark:bg-green-900/30" },
-        { name: "React", icon: "⚛️", color: "bg-blue-100 dark:bg-blue-900/30" },
-        { name: "Node.js", icon: "🟢", color: "bg-green-100 dark:bg-green-900/30" },
-        { name: "WebRTC", icon: "📡", color: "bg-purple-100 dark:bg-purple-900/30" },
-        { name: "MongoDB", icon: "🍃", color: "bg-emerald-100 dark:bg-emerald-900/30" }
-      ],
-      features: [
-        "Mã hóa end-to-end",
-        "Chuyển P2P trực tiếp",
-        "Xác minh blockchain",
-        "Theo dõi thời gian thực",
-        "Không giới hạn kích thước",
-        "Chữ ký số"
-      ],
-      challenges: [
-        "Độ phức tạp NAT Traversal",
-        "Độ tin cậy chuyển dữ liệu",
-        "Triển khai bảo mật"
-      ],
-      platform: "Web",
-      icon: <Lock className="w-6 h-6" />
-    }
-  ];
+  useEffect(() => {
+    const modal = modalRef.current;
+    if (viewing !== null && !modal.open) modal.showModal();
+  }, [viewing]);
 
-  // Lọc dự án dựa trên tab đang chọn
-  const filteredProjects = activeTab === "all" 
-    ? projectData 
-    : projectData.filter(project => 
-        activeTab === "web" ? project.platform === "Web" :
-        activeTab === "mobile" ? project.platform === "Mobile" : true
-      );
-
-  // Tính toán số liệu thống kê
-  // const liveProjectsCount = projectData.filter(p => p.status === 'Đang hoạt động').length;
-  const webProjectsCount = projectData.filter(p => p.platform === 'Web').length;
-  const mobileProjectsCount = projectData.filter(p => p.platform === 'Mobile').length;
-
-  // Hàm scroll về đầu trang
-  const scrollToTop = () => {
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth'
-    });
+  const onPointerDown = (e) => {
+    if (e.button !== 0) return;
+    const m = motion.current;
+    m.drag = { x: e.clientX, start: m.target, moved: false };
+    e.currentTarget.classList.add("is-dragging");
   };
 
-  // Hàm scroll đến section dự án
-  const scrollToProjects = () => {
-    const projectsSection = document.getElementById('projects-section');
-    if (projectsSection) {
-      projectsSection.scrollIntoView({ behavior: 'smooth' });
-    }
+  const goTo = (i) => {
+    const m = motion.current;
+    const base = Math.round(m.position);
+    m.pendingOpen = null;
+    m.target = base + Math.round(offset(i, mod(base, COUNT), COUNT));
+    setPlaying(false);
   };
 
-  // Project Card mobile: bố cục gọn, hiển thị 3 cột (3 x N)
-  const MobileProjectCard = ({ project }) => (
-    <div className="min-w-0 bg-card rounded-lg border overflow-hidden shadow-sm flex flex-col">
-      <div className="relative h-20 sm:h-28">
-        <img
-          src={project.imageUrl}
-          alt={project.title}
-          className="w-full h-full object-cover"
-          loading="lazy"
-        />
-        <span className={`absolute top-1 right-1 px-1 py-0.5 rounded text-[8px] leading-tight font-semibold ${
-          project.status === "Đang hoạt động"
-            ? "bg-green-500 text-white"
-            : project.status === "Đang phát triển" ? "bg-yellow-500 text-white" : "bg-gray-500 text-white"
-        }`}>
-          {project.status === "Đang hoạt động" ? "Đang chạy" : project.status === "Đang phát triển" ? "Phát triển" : "Tạm dừng"}
-        </span>
-        <span className="absolute bottom-1 left-1 px-1 py-0.5 bg-primary/90 text-primary-foreground text-[8px] leading-tight rounded">
-          {project.platform === "Mobile" ? "📱 App" : "💻 Web"}
-        </span>
-      </div>
+  const step = (dir) => {
+    const m = motion.current;
+    m.pendingOpen = null;
+    m.target = Math.round(m.target) + dir;
+    setPlaying(false);
+  };
 
-      <div className="p-1.5 sm:p-2 flex flex-col flex-1">
-        <h3 className="text-[10px] sm:text-xs font-bold text-foreground leading-tight line-clamp-2 min-h-[2rem]">
-          {project.title}
-        </h3>
-        <p className="text-[9px] sm:text-[10px] text-muted-foreground mt-1 line-clamp-3 leading-snug flex-1">
-          {project.description}
-        </p>
+  // Trượt dự án vào khung kính rồi mở
+  const openProject = (e, i) => {
+    if (e.timeStamp - motion.current.dragEnded < 200) return;
+    goTo(i);
+    motion.current.pendingOpen = i;
+  };
 
-        <div className="flex flex-wrap gap-1 mt-2">
-          {project.techStack.slice(0, 2).map((tech, index) => (
-            <span key={index} className="max-w-full px-1 py-0.5 bg-muted text-[8px] sm:text-[9px] rounded truncate">
-              {tech.icon} {tech.name}
-            </span>
-          ))}
-          {project.techStack.length > 2 && (
-            <span className="px-1 py-0.5 bg-muted text-[8px] sm:text-[9px] text-muted-foreground rounded">
-              +{project.techStack.length - 2}
-            </span>
-          )}
-        </div>
+  const view = (i) => {
+    goTo(i);
+    setViewing(i);
+  };
 
-        <div className="flex gap-1 mt-2">
-          {project.liveUrl && (
-            <a
-              href={project.liveUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Xem demo ${project.title}`}
-              className="flex-1 inline-flex items-center justify-center gap-1 px-1 py-1.5 bg-primary text-primary-foreground text-[9px] sm:text-xs rounded transition-all active:scale-95"
-            >
-              <Globe className="w-3 h-3" /> Demo
-            </a>
-          )}
-          <Link
-            to={`/project-detail/${project.id}`}
-            aria-label={`Xem chi tiết ${project.title}`}
-            className="flex-1 inline-flex items-center justify-center gap-1 px-1 py-1.5 bg-accent text-foreground text-[9px] sm:text-xs rounded transition-all active:scale-95"
-          >
-            <ExternalLink className="w-3 h-3" /> Chi tiết
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
+  const onKeyDown = (e) => {
+    const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!dir) return;
+    e.preventDefault();
+    if (viewing !== null) view(mod(viewing + dir, COUNT));
+    else step(dir);
+  };
+
+  const current = projects[active];
+  const viewed = viewing === null ? null : projects[viewing];
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Nút Back to Top */}
-      {showBackToTop && (
+    <section id="projects" className="pw" aria-label="Dự án của tôi" aria-roledescription="carousel" onKeyDown={onKeyDown}>
+      <div className="pw-intro">
+        <div key={current.id} className="pw-intro-in">
+          <p className="pw-kicker" style={{ "--dot": STATUS_COLOR[current.status] ?? "#9ca3af" }}>
+            {current.category}, {current.status.toLowerCase()}
+          </p>
+          <h2 className="pw-title">{current.title}</h2>
+          <p className="pw-desc">{current.description}</p>
+        </div>
+      </div>
+
+      <div ref={stageRef} className="pw-stage" onPointerDown={onPointerDown}>
+        {WALL.map((project, i) => (
+          <button
+            key={i}
+            ref={(el) => { cardRefs.current[i] = el; }}
+            type="button"
+            tabIndex={-1}
+            className="pw-card"
+            aria-label={`Xem ${project.title}`}
+            onClick={(e) => openProject(e, i % COUNT)}
+          >
+            <img src={project.imageUrl} alt="" draggable={false} decoding="async" />
+          </button>
+        ))}
         <button
-          onClick={scrollToTop}
-          className="fixed bottom-8 right-8 z-50 w-12 h-12 bg-primary hover:bg-primary/90 text-primary-foreground rounded-full shadow-lg flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-95"
-          aria-label="Về đầu trang"
+          ref={lensRef}
+          type="button"
+          className="pw-lens"
+          aria-label={`Xem dự án ${current.title}`}
+          onClick={(e) => openProject(e, active)}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "touch") return;
+            const m = motion.current;
+            m.hovered = true;
+            if (!m.drag && m.pendingOpen === null) m.target = Math.round(m.target);
+          }}
+          onPointerLeave={() => { motion.current.hovered = false; }}
         >
-          <ArrowUp className="w-6 h-6" />
+          {projects.map((project, i) => (
+            <img
+              key={project.id}
+              ref={(el) => { slideRefs.current[i] = el; }}
+              src={project.imageUrl}
+              alt=""
+              draggable={false}
+              decoding="async"
+            />
+          ))}
         </button>
-      )}
+      </div>
 
-      {/* Header với section ID để có thể scroll từ navbar */}
-      <section id="projects" className="scroll-mt-20">
-        <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <p className="pw-hint">↔ Kéo để khám phá, nhấp để xem</p>
+
+      <div className="pw-dock">
+        <div className="pw-now">
+          <span className="pw-num">{pad(active + 1)} / {pad(COUNT)}</span>
+          <div className="min-w-0">
+            <p>{current.title}</p>
+            <p><small>{current.platform}, {current.year}</small></p>
+          </div>
+        </div>
+        <div className="pw-ticks">
+          {projects.map((project, i) => (
+            <button
+              key={project.id}
+              type="button"
+              className="pw-tick"
+              aria-label={`Đến ${project.title}`}
+              aria-current={i === active}
+              onClick={() => goTo(i)}
+            />
+          ))}
+        </div>
+        <div className="pw-ctrls">
+          <button type="button" className="pw-round" aria-label="Dự án trước" onClick={() => step(-1)}>
+            <ArrowLeft size={17} />
+          </button>
+          <button type="button" className="pw-round" aria-label="Dự án sau" onClick={() => step(1)}>
+            <ArrowRight size={17} />
+          </button>
+          <button
+            type="button"
+            className="pw-round is-solid"
+            aria-label={playing ? "Tạm dừng tự chạy" : "Tự chạy"}
+            onClick={() => setPlaying(!playing)}
+          >
+            {playing ? <Pause size={16} /> : <Play size={16} />}
+          </button>
+        </div>
+      </div>
+
+      <dialog
+        ref={modalRef}
+        className="pw-modal"
+        aria-label={viewed?.title}
+        onClose={() => setViewing(null)}
+        onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+      >
+        {viewed && (
+          <>
+            <img className="pw-shot" src={viewed.imageUrl} alt={`Giao diện ${viewed.title}`} />
+            <button type="button" className="pw-close" aria-label="Đóng" onClick={() => modalRef.current.close()}>
+              <X size={18} />
+            </button>
+            <div className="pw-body">
               <div>
-                <h1 className="text-2xl md:text-4xl font-bold text-foreground">
-                  Dự Án Của Tôi
-                </h1>
-                <p className="text-sm md:text-base text-muted-foreground mt-1 md:mt-2">
-                  Ứng dụng full-stack với công nghệ hiện đại 
-                </p>
+                <p className="pw-meta">{viewed.category}, {viewed.year}</p>
+                <h3>{viewed.title}</h3>
+                <p className="pw-text">{viewed.longDescription}</p>
               </div>
-              
-              <div className="flex items-center gap-2">
+              <div className="pw-tech">
+                <p className="pw-meta">Công nghệ</p>
+                <p>{viewed.techStack.map((t) => t.name).join(", ")}</p>
+                <div className="pw-actions">
+                  {viewed.liveUrl && (
+                    <a className="pw-btn is-main" href={viewed.liveUrl} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink size={16} /> Xem demo
+                    </a>
+                  )}
+                  {HAS_DETAIL.has(viewed.id) && (
+                    <Link className="pw-btn" to={`/project-detail/${viewed.id}`}>
+                      <FileText size={16} /> Chi tiết
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="pw-thumbs">
+              {projects.map((project, i) => (
                 <button
-                  onClick={scrollToProjects}
-                  className="inline-flex items-center gap-2 px-3 py-2 md:px-4 md:py-2 bg-muted hover:bg-muted/80 text-foreground text-sm md:text-base font-medium rounded-lg transition-all hover:shadow-lg active:scale-95"
+                  key={project.id}
+                  type="button"
+                  className="pw-thumb"
+                  aria-label={`Xem ${project.title}`}
+                  aria-pressed={i === viewing}
+                  onClick={() => view(i)}
                 >
-                  <span>Xem Dự Án</span>
+                  <img src={project.imageUrl} alt="" />
                 </button>
-                <a 
-                  href="https://github.com/yourusername"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-3 py-2 md:px-4 md:py-2 bg-primary hover:bg-primary/90 text-primary-foreground text-sm md:text-base font-medium rounded-lg transition-all hover:shadow-lg active:scale-95"
-                >
-                  <Github className="w-4 h-4" />
-                  <span className="hidden sm:inline">GitHub</span>
-                </a>
-              </div>
+              ))}
             </div>
-          </div>
-        </header>
-      </section>
-
-      {/* Hero Section - Giới thiệu */}
-     
-
-      {/* Filter Section */}
-      <section className="py-6 md:py-8 bg-background border-y">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="mb-6 md:mb-8">
-            <h3 className="text-lg md:text-2xl font-bold text-foreground mb-3 md:mb-4">Lọc Theo Danh Mục</h3>
-            <div className="flex flex-wrap gap-2 mb-4 md:mb-6 overflow-x-auto pb-2">
-              <button
-                onClick={() => setActiveTab("all")}
-                className={`px-4 py-2 md:px-6 md:py-3 rounded-lg text-sm md:text-base font-medium transition-all flex-shrink-0 ${
-                  activeTab === "all"
-                    ? "bg-primary text-primary-foreground shadow-lg"
-                    : "bg-muted text-muted-foreground hover:bg-muted/80"
-                }`}
-              >
-                Tất Cả ({projectData.length})
-              </button>
-              <button
-                onClick={() => setActiveTab("web")}
-                className={`px-4 py-2 md:px-6 md:py-3 rounded-lg text-sm md:text-base font-medium transition-all flex-shrink-0 flex items-center gap-2 ${
-                  activeTab === "web"
-                    ? "bg-primary text-primary-foreground shadow-lg"
-                    : "bg-muted text-muted-foreground hover:bg-muted/80"
-                }`}
-              >
-                <Globe className="w-4 h-4" />
-                <span>Web ({webProjectsCount})</span>
-              </button>
-              <button
-                onClick={() => setActiveTab("mobile")}
-                className={`px-4 py-2 md:px-6 md:py-3 rounded-lg text-sm md:text-base font-medium transition-all flex-shrink-0 flex items-center gap-2 ${
-                  activeTab === "mobile"
-                    ? "bg-primary text-primary-foreground shadow-lg"
-                    : "bg-muted text-muted-foreground hover:bg-muted/80"
-                }`}
-              >
-                <Smartphone className="w-4 h-4" />
-                <span>Di động ({mobileProjectsCount})</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Nội dung chính - Grid dự án */}
-      <section id="projects-section" className="py-8 md:py-12 scroll-mt-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Thông báo khi không có dự án nào */}
-          {filteredProjects.length === 0 ? (
-            <div className="text-center py-8 md:py-12">
-              <div className="w-16 h-16 md:w-24 md:h-24 mx-auto bg-muted rounded-full flex items-center justify-center mb-4 md:mb-6">
-                <Smartphone className="w-8 h-8 md:w-12 md:h-12 text-muted-foreground" />
-              </div>
-              <h3 className="text-lg md:text-xl font-bold text-foreground mb-2">
-                Không Có Dự Án
-              </h3>
-              <p className="text-sm md:text-base text-muted-foreground mb-4 md:mb-6 max-w-md mx-auto">
-                Hiện tại không có dự án trong danh mục này. 
-                Hãy quay lại sau để xem các bổ sung mới!
-              </p>
-              <button
-                onClick={() => setActiveTab("all")}
-                className="inline-flex items-center gap-2 px-4 py-2 md:px-6 md:py-3 bg-primary hover:bg-primary/90 text-primary-foreground text-sm md:text-base font-medium rounded-lg transition-all"
-              >
-                Xem Tất Cả Dự Án
-              </button>
-            </div>
-          ) : (
-            <>
-              {/* Desktop view - Grid dự án */}
-              <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-                {filteredProjects.map((project) => (
-                  <div key={project.id} className="group relative bg-card rounded-2xl overflow-hidden border shadow-lg hover:shadow-2xl transition-all duration-500 hover:-translate-y-2">
-                    {/* Header dự án */}
-                    <div className="relative h-48 overflow-hidden">
-                      <img 
-                        src={project.imageUrl} 
-                        alt={project.title} 
-                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
-                        loading="lazy"
-                      />
-                      <div className="absolute inset-0 from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-                      
-                      {/* Badge trạng thái */}
-                      <div className="absolute top-4 right-4">
-                        <span className={`px-3 py-1 rounded-full text-xs font-semibold backdrop-blur-sm ${
-                          project.status === 'Đang hoạt động' 
-                            ? 'bg-green-500/90 text-white' 
-                            : project.status === 'Đang phát triển' ? 'bg-yellow-500/90 text-white' : 'bg-gray-500/90 text-white'
-                        }`}>
-                          {project.status === 'Đang hoạt động' ? '🚀 Đang chạy' : project.status === 'Đang phát triển' ? '🛠️ Đang phát triển' : '⏸️ Tạm dừng'}
-                        </span>
-                      </div>
-
-                      {/* Badge nền tảng */}
-                      <div className="absolute top-4 left-4">
-                        <span className="px-3 py-1 bg-primary/90 text-primary-foreground text-xs font-semibold rounded-full backdrop-blur-sm flex items-center gap-1">
-                          {project.platform === 'Mobile' ? '📱 Di động' : '💻 Web'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Nội dung dự án */}
-                    <div className="p-6">
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
-                            {project.icon}
-                          </div>
-                          <div>
-                            <h3 className="text-xl font-bold text-foreground group-hover:text-primary transition-colors duration-300">
-                              {project.title}
-                            </h3>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className="text-sm text-muted-foreground">{project.year}</span>
-                              <span className="text-muted-foreground">•</span>
-                              <span className="text-sm text-muted-foreground">{project.category}</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <p className="text-muted-foreground mb-6 leading-relaxed line-clamp-3">
-                        {project.description}
-                      </p>
-
-                      {/* Tech Stack */}
-                      <div className="mb-6">
-                        <h4 className="text-sm font-semibold text-foreground mb-3">Công Nghệ Sử Dụng</h4>
-                        <div className="flex flex-wrap gap-2">
-                          {project.techStack.slice(0, 4).map((tech, index) => (
-                            <span 
-                              key={index}
-                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium ${tech.color}`}
-                            >
-                              <span>{tech.icon}</span>
-                              <span>{tech.name}</span>
-                            </span>
-                          ))}
-                          {project.techStack.length > 4 && (
-                            <span className="px-3 py-1.5 bg-muted text-muted-foreground text-xs font-medium rounded-lg">
-                              +{project.techStack.length - 4} công nghệ khác
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Xem trước tính năng */}
-                      <div className="mb-6">
-                        <h4 className="text-sm font-semibold text-foreground mb-3">Tính Năng Chính</h4>
-                        <div className="space-y-2">
-                          {project.features.slice(0, 3).map((feature, index) => (
-                            <div key={index} className="flex items-start gap-2">
-                              <div className="w-5 h-5 bg-primary/10 rounded flex items-center justify-center mt-0.5">
-                                <div className="w-1.5 h-1.5 bg-primary rounded-full"></div>
-                              </div>
-                              <span className="text-sm text-muted-foreground">{feature}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Nút hành động */}
-                      <div className="flex flex-col gap-3">
-                        <div className="flex gap-3">
-                          {project.liveUrl && (
-                            <a 
-                              href={project.liveUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex-1 group/live inline-flex items-center justify-center gap-2 px-4 py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-medium rounded-lg transition-all duration-300 hover:shadow-lg hover:shadow-primary/25 active:scale-95"
-                            >
-                              <Globe className="w-4 h-4 transition-transform group-hover/live:scale-110" />
-                              <span>Demo Trực Tuyến</span>
-                            </a>
-                          )}
-                        </div>
-                        
-                        <Link 
-                          to={`/project-detail/${project.id}`}
-                          className="w-full group/detail inline-flex items-center justify-center gap-2 px-4 py-3 bg-transparent hover:bg-accent text-foreground font-medium rounded-lg border transition-all duration-300 hover:border-primary active:scale-95"
-                        >
-                          <span>Xem Chi Tiết Dự Án</span>
-                          <svg className="w-4 h-4 transition-transform group-hover/detail:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                          </svg>
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Mobile view cho Project Cards */}
-              <div className="md:hidden">
-                {isLoading ? (
-                  <MobileSkeleton />
-                ) : (
-                  <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                    {filteredProjects.map((project) => (
-                      <MobileProjectCard key={project.id} project={project} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </section>
-    </div>
+          </>
+        )}
+      </dialog>
+    </section>
   );
 };
 
